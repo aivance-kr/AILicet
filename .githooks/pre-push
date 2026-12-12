@@ -16,7 +16,7 @@ repo_root="$(git rev-parse --show-toplevel)"
 is_doc_only() {
     local range="$1"
     local files
-    files=$(git diff --name-only "$range" 2>/dev/null || true)
+    files=$(git -c core.quotepath=false diff --name-only "$range" 2>/dev/null || true)
     [ -z "$files" ] && return 1
     ! echo "$files" | grep -qvE '(\.md$|^docs/|^\.claude/rules/)'
 }
