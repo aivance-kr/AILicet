@@ -9,7 +9,7 @@
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.1",
         "php-di/php-di": "^7.0",
-        "predis/predis": "^2.2",
+        "predis/predis": "^3.8",
         "psr/http-server-middleware": "^1.0",
         "relay/relay": "^2.1",
         "vlucas/phpdotenv": "^5.6",
