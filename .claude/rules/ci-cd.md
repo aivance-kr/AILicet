@@ -56,15 +56,14 @@ on:
 
 - **동시성**: 같은 ref 새 푸시 시 진행 중 실행 취소 (`concurrency.cancel-in-progress`)
 
-### self-hosted 러너에서 돈다
+### GitHub 호스팅 러너에서 돈다
 
-GitHub 호스팅 러너(`ubuntu-latest`)가 아니라 **조직(`aivance-kr`) 레벨 self-hosted 러너 1개**를 등록해서 돈다. 두 잡 모두 `runs-on: [self-hosted, Linux, X64]`.
+CI(`ci.yml`)의 모든 잡은 GitHub 호스팅 러너(`runs-on: ubuntu-latest`)에서 돈다. 공개 저장소라 포크 PR 코드가 조직 self-hosted 러너에서 실행되지 않게 하기 위해서다 — CI 잡을 self-hosted 로 되돌리지 않는다. 배포(`deploy.yml`)만 조직 self-hosted 러너를 쓴다.
 
-- **러너 구성**: 저장소별로 러너를 따로 두지 않고, `aivance-kr` 조직에 등록된 self-hosted 러너 1개를 AILicet 을 포함한 모든 저장소가 공유한다.
-- **MySQL**: 각 잡에서 `docker run` 으로 직접 기동하고 `if: always()` 스텝으로 정리한다(Linux 러너는 `services:` 도커 컨테이너도 지원하지만, 아래 포트 사유로 `docker run` 방식을 유지한다).
-- **포트**: 고정 포트를 쓰지 않는다. 이 러너는 여러 저장소가 **공유**해서, 특정 포트를 박아두면 여러 저장소가 동시에 CI를 돌릴 때 `port is already allocated` 로 충돌한다. 대신 `docker run -p 127.0.0.1::3306`(호스트 포트 생략)으로 도커가 빈 포트를 임의 배정하게 하고, `docker inspect` 로 실제 배정된 포트를 읽어 `$GITHUB_ENV` 에 저장해 이후 스텝(`.env` 구성, PHPUnit `DB_PORT`)에서 사용한다.
+- **외부 PR 승인**: 포크 PR 은 워크플로 파일의 `runs-on` 도 바꿀 수 있다. 외부 기여자의 실행을 승인하기 전에 `.github/workflows/` 변경이 있는지 먼저 확인한다.
+- **러너 상태**: 매 실행이 새 VM 이다. PHP 8.5·확장은 잡 첫 스텝에서 설치한다.
+- **MySQL**: `docker run` 으로 실행별 전용 네트워크에 직접 띄우고, 잡에서 접속 주소를 확인해 쓴다. 고정 호스트 포트는 쓰지 않으며 `if: always()` 스텝으로 정리한다.
 - **sed 문법**: 러너가 Linux(GNU sed)라 워크플로는 `sed -i "..."`(GNU 문법)를 쓴다. macOS BSD sed 는 `-i` 뒤에 빈 문자열 인자(`sed -i '' "..."`)가 필요해 문법이 다르므로, 로컬 macOS 에서 워크플로 스크립트를 그대로 실행하면 깨진다 — 주의.
-- **호스팅 러너로 되돌리려면**: `runs-on` 을 `ubuntu-latest` 로 바꾸면 된다(포트도 표준값 `3306`으로 원복 가능. `docker run` 을 `services:` 블록으로 바꿔도 되지만 필수는 아니다).
 
 ### `backend` 잡 — PHP 8.5 · CS Fixer · PHPStan · PHPUnit
 
@@ -113,7 +112,7 @@ cd frontapi && composer check      # frontapi(pure PHP) — analyse + test
 
 - **트리거**: `main` push + `workflow_dispatch`(수동·롤백, `ref` 입력)
 - **동시성**: `deploy-production` 그룹 — 배포 동시 실행 1개, `cancel-in-progress: false`
-- **러너**: `ci.yml` 과 동일하게 조직(`aivance-kr`) 레벨 self-hosted 러너(`[self-hosted, Linux, X64]`)에서 돈다. GitHub 호스팅 러너(`ubuntu-latest`)는 계정 결제/스펜딩 리밋 문제로 잡 자체가 시작되지 못한 사례(2026-07-30)가 있어 전환했다 — `appleboy/ssh-action` 은 러너에서 프로덕션 서버로 SSH 접속만 하므로 self-hosted 에서도 동일하게 동작한다.
+- **러너**: `ci.yml` 과 달리 조직(`aivance-kr`) 레벨 self-hosted 러너(`[self-hosted, Linux, X64]`)에서 돈다. GitHub 호스팅 러너(`ubuntu-latest`)는 계정 결제/스펜딩 리밋 문제로 잡 자체가 시작되지 못한 사례(2026-07-30)가 있어 전환했다 — `appleboy/ssh-action` 은 러너에서 프로덕션 서버로 SSH 접속만 하므로 self-hosted 에서도 동일하게 동작한다.
 - **대상**: Ubuntu + 아파치 + PHP-FPM(`php8.5-fpm`) 단일 서버 (`appleboy/ssh-action`)
 
 ### 배포 절차 (`deploy.yml` 이 SSH 로 서버에서 자동 실행 — 수동 실행 시 동일 순서)
