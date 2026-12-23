@@ -102,8 +102,8 @@ $userId = $this->authUserId();
 - `.githooks/pre-commit`은 스테이징한 `*.php`에 PHP-CS-Fixer를 적용하고 다시 스테이징한다. `git add -p`로 부분 스테이징한 경우에는 스테이징하지 않은 변경까지 포함할 수 있으므로 `SKIP_HOOKS=1`을 사용한다.
 - 긴급 우회는 `SKIP_HOOKS=1 git push ...`이며, PHP·Composer가 없는 환경에서는 로컬 검증을 건너뛰고 배포 PR CI가 최종 검증한다.
 - `composer check`는 CS Fixer를 포함하지 않는다. 루트 전체 검증은 반드시 `composer ci`를 사용하고 스타일 문제는 `composer cs-fix`로 수정한다.
-- GitHub Actions는 `.github/workflows/ci.yml`에서 `dev → main` 배포 PR 또는 수동 실행에만 수행하며, 같은 ref의 신규 실행은 이전 실행을 취소한다. self-hosted macOS ARM64 `mac-local-runner`에서 `backend`, `frontapi` 잡을 수행한다.
-- self-hosted macOS 러너에서는 GitHub Actions의 `services:`를 사용하지 않는다. 각 잡에서 MySQL 8.0을 `docker run -p 127.0.0.1::3306`으로 기동하고, `docker inspect`로 배정된 포트를 읽어 `.env`와 `DB_PORT`에 전달하며 `if: always()`에서 정리한다. 고정 포트는 추가하지 않는다.
+- GitHub Actions는 `.github/workflows/ci.yml`에서 `dev → main` 배포 PR 또는 수동 실행에만 수행하며, 같은 ref의 신규 실행은 이전 실행을 취소한다. GitHub 호스팅 러너(`ubuntu-latest`)에서 `backend`, `frontapi` 잡을 수행한다.
+- 각 잡에서 MySQL 8.0을 `docker run`으로 실행별 전용 네트워크에 기동하고, 확인한 접속 주소를 `.env`와 `DB_*`에 전달하며 `if: always()`에서 정리한다. 고정 포트는 추가하지 않는다.
 - `backend` 잡은 `pcov`와 `mbstring intl mysqli curl dom xml tokenizer` 확장을 사용하며 `writable/`을 생성한 뒤 CS Fixer → PHPStan → PHPUnit을 수행한다. `frontapi`는 순수 PHP 라이선스 인증 API이며 자체 `composer check`와 `DB_*` 환경변수를 사용한다. macOS의 `sed -i`는 빈 문자열 인자가 필요하다.
 - `main` push 시 배포 워크플로가 SSH로 프로덕션에 배포한다. 서버 배포 순서는 `git reset --hard origin/main` → `writable/` 생성 → `composer install --no-dev --optimize-autoloader` → `php spark migrate --all -f` → `php spark cache:clear` → `sudo -n systemctl reload apache2`다.
 - `spark migrate`는 예외에도 종료 코드 0을 반환할 수 있으므로 배포 워크플로의 출력 검사 로직을 제거하거나 약화하지 않는다.
