@@ -58,7 +58,7 @@ on:
 
 ### GitHub 호스팅 러너에서 돈다
 
-CI(`ci.yml`)의 모든 잡은 GitHub 호스팅 러너(`runs-on: ubuntu-latest`)에서 돈다. 공개 저장소라 포크 PR 코드가 조직 self-hosted 러너에서 실행되지 않게 하기 위해서다 — CI 잡을 self-hosted 로 되돌리지 않는다. 배포(`deploy.yml`)만 조직 self-hosted 러너를 쓴다.
+CI(`ci.yml`)의 모든 잡은 GitHub 호스팅 러너(`runs-on: ubuntu-latest`)에서 돈다. 공개 저장소라 포크 PR 코드가 조직 self-hosted 러너에서 실행되지 않게 하기 위해서다 — CI 잡을 self-hosted 로 되돌리지 않는다. 배포(`deploy.yml`)도 GitHub 호스팅 러너에서 돌고, Tailscale 로 사설망에 잠시 붙어 서버에 접속한다.
 
 - **외부 PR 승인**: 포크 PR 은 워크플로 파일의 `runs-on` 도 바꿀 수 있다. 외부 기여자의 실행을 승인하기 전에 `.github/workflows/` 변경이 있는지 먼저 확인한다.
 - **러너 상태**: 매 실행이 새 VM 이다. PHP 8.5·확장은 잡 첫 스텝에서 설치한다.
@@ -112,7 +112,7 @@ cd frontapi && composer check      # frontapi(pure PHP) — analyse + test
 
 - **트리거**: `main` push + `workflow_dispatch`(수동·롤백, `ref` 입력)
 - **동시성**: `deploy-production` 그룹 — 배포 동시 실행 1개, `cancel-in-progress: false`
-- **러너**: `ci.yml` 과 달리 조직(`aivance-kr`) 레벨 self-hosted 러너(`[self-hosted, Linux, X64]`)에서 돈다. GitHub 호스팅 러너(`ubuntu-latest`)는 계정 결제/스펜딩 리밋 문제로 잡 자체가 시작되지 못한 사례(2026-07-30)가 있어 전환했다 — `appleboy/ssh-action` 은 러너에서 프로덕션 서버로 SSH 접속만 하므로 self-hosted 에서도 동일하게 동작한다.
+- **러너**: `ci.yml` 과 같은 GitHub 호스팅 러너(`ubuntu-latest`)에서 돌고, Tailscale 로 사설망에 잠시 붙어 서버에 접속한다. 공개 저장소라 조직 self-hosted 러너로 되돌리지 않는다.
 - **대상**: Ubuntu + 아파치 + PHP-FPM(`php8.5-fpm`) 단일 서버 (`appleboy/ssh-action`)
 
 ### 배포 절차 (`deploy.yml` 이 SSH 로 서버에서 자동 실행 — 수동 실행 시 동일 순서)
@@ -132,7 +132,14 @@ cd frontapi && composer check      # frontapi(pure PHP) — analyse + test
 
 `deploy.yml` 도입 시 아래 Secrets 가 필요하다(수동 배포에는 불필요).
 
-`DEPLOY_HOST` · `DEPLOY_USER` · `DEPLOY_SSH_KEY` · `DEPLOY_PORT` · `DEPLOY_PATH`
+`DEPLOY_USER` · `DEPLOY_SSH_KEY` · `DEPLOY_PATH` · `TS_OAUTH_CLIENT_ID` · `TS_AUDIENCE` · `SSH_TAILNET_HOST` · `SSH_HOST_FINGERPRINT`
+
+**Tailscale 연결 설정** — 러너는 매 실행 새로 만들어지는 VM 이라, 배포 때만 사설망에 임시로 붙는다. 저장해 두는 장기 키는 없다.
+
+- Tailscale 자격 증명(Settings → Trust credentials → OpenID Connect, GitHub)은 `aivance-kr` 저장소들이 하나를 함께 쓴다. Subject `repo:aivance-kr@308968254/*:environment:production`, scope `auth_keys`(쓰기), 태그 `tag:aicopia-deploy`(운영 서버 22번 포트만 허용).
+- `TS_OAUTH_CLIENT_ID` · `TS_AUDIENCE` · `SSH_TAILNET_HOST` · `SSH_HOST_FINGERPRINT` 중 하나라도 없으면 배포는 서버에 접속하기 전에 실패한다.
+- Subject 에 브랜치가 없으므로 GitHub `production` 환경의 배포 브랜치를 `main` 으로 제한해 둔다.
+- 지문은 서버에서 `ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub` 로 확인한다. SSH 포트는 22 고정이다.
 
 ### 서버 사전 준비 (한 번만)
 
