@@ -53,7 +53,7 @@
 <div class="card">
     <div class="card__head">
         최근 라이선스
-        <a href="/admin/licenses" class="btn btn--ghost">전체 보기</a>
+        <a href="<?= esc($listUrl) ?>" class="btn btn--ghost">전체 보기</a>
     </div>
     <div class="card__body">
         <div id="licenseGrid" class="ag-theme-alpine grid-wrap" style="height:360px;"></div>
