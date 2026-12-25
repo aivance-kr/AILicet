@@ -74,6 +74,9 @@
     const aiValue = document.getElementById('aiQueryValue');
     const aiInsight = document.getElementById('aiQueryInsight');
 
+    // 요청마다 토큰이 바뀌므로 응답이 돌려준 값으로 갈아 끼운다
+    let csrfHash = <?= json_encode(csrf_hash()) ?>;
+
     aiForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const question = aiInput.value.trim();
@@ -84,10 +87,15 @@
         try {
             const res = await fetch('/admin/dashboard/query', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    <?= json_encode(csrf_header()) ?>: csrfHash,
+                },
                 body: JSON.stringify({ question }),
             });
             const data = await res.json();
+            csrfHash = data.csrf ?? csrfHash;
 
             aiResult.style.display = 'block';
             if (data.ok) {

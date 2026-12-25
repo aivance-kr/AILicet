@@ -55,6 +55,22 @@ final class LicenseSigner
     }
 
     /**
+     * 데모 암호화 키에서 서명 키를 만든다. 다시 열어도 같은 키가 나와 앞서 발급한 라이센스가 그대로 검증된다.
+     */
+    public static function fromDemoKey(string $encryptionKey): self
+    {
+        if (strlen($encryptionKey) < 32) {
+            throw new RuntimeException('데모 서명 키를 만들 암호화 키(encryption.key)가 없거나 짧습니다.');
+        }
+
+        // 용도 문자열을 섞어 암호화 키와 서명 키가 서로 다른 값이 되게 한다
+        $seed    = hash_hmac('sha256', 'ailicet-demo-license-signing-v1', $encryptionKey, true);
+        $keypair = sodium_crypto_sign_seed_keypair($seed);
+
+        return new self(sodium_crypto_sign_secretkey($keypair), sodium_crypto_sign_publickey($keypair));
+    }
+
+    /**
      * 신규 키페어를 base64 로 생성한다(초기 셋업·키 로테이션용).
      *
      * @return array{secretKey:string, publicKey:string}

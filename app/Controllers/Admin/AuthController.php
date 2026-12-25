@@ -8,7 +8,10 @@ use App\Controllers\BaseAdminController;
 use App\Enums\UserRole;
 use App\Exceptions\DomainException;
 use App\Integrations\AitesseraClient;
+use App\Libraries\DemoAccounts;
 use CodeIgniter\HTTP\RedirectResponse;
+use Config\Database;
+use Config\Demo;
 use Throwable;
 
 /**
@@ -51,7 +54,9 @@ final class AuthController extends BaseAdminController
         $base = (string) env('aitessera.baseURL');
 
         try {
-            if ($base !== '') {
+            if (config(Demo::class)->enabled) {
+                $authUser = $this->authenticateDemoAccount($email, $password);
+            } elseif ($base !== '') {
                 $authUser = $this->authenticateWithAitessera($email, $password);
             } elseif (ENVIRONMENT === 'development') {
                 $authUser = $this->demoUser($email);
@@ -84,6 +89,21 @@ final class AuthController extends BaseAdminController
         session()->remove('authUser');
 
         return redirect()->to('/admin/login');
+    }
+
+    /**
+     * 데모 모드 로그인. 개방할 때 발급한 계정만 통과한다.
+     *
+     * @return array{id: int, name: string, role: int, aff: string}|null
+     */
+    private function authenticateDemoAccount(string $email, string $password): ?array
+    {
+        $authUser = (new DemoAccounts(Database::connect()))->authenticate($email, $password);
+        if ($authUser !== null) {
+            session()->regenerate(true);
+        }
+
+        return $authUser;
     }
 
     /**

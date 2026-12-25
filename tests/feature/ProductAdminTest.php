@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 use Tests\Support\DatabaseTestCase;
 
 /**
@@ -13,7 +13,7 @@ use Tests\Support\DatabaseTestCase;
  */
 final class ProductAdminTest extends DatabaseTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
 
     /**

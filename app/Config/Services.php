@@ -142,6 +142,11 @@ class Services extends BaseService
             return static::getSharedInstance('licenseSigner');
         }
 
+        // 데모는 운영 서명키를 읽지 않는다. 데모 전용 암호화 키에서 만든 키로만 서명한다
+        if (config(Demo::class)->enabled) {
+            return LicenseSigner::fromDemoKey((string) config(Encryption::class)->key);
+        }
+
         return LicenseSigner::fromConfig();
     }
 
@@ -155,7 +160,8 @@ class Services extends BaseService
         }
 
         // S3 드라이버는 인프라(aws-sdk) 도입 시 여기서 분기한다.
-        return new LocalLicenseStorage();
+        // 데모 컨테이너가 보관·백업하는 폴더는 uploads 하나다
+        return new LocalLicenseStorage(config(Demo::class)->enabled ? WRITEPATH . 'uploads/licenses' : null);
     }
 
     /**

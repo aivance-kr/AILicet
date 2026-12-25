@@ -7,7 +7,7 @@ use App\Libraries\JwtLibrary;
 use App\Libraries\JwtVerifier;
 use CodeIgniter\Config\Services;
 use CodeIgniter\Test\CIUnitTestCase;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 
 /**
  * Admin 로그인(AITessera 연동) feature 테스트 — 이슈 #109: 로그인 요청에 affiliation 전달 확인.
@@ -16,7 +16,7 @@ use CodeIgniter\Test\FeatureTestTrait;
  */
 final class AuthLoginTest extends CIUnitTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
     private const string SECRET = 'auth-login-test-secret-0123456789ab';
 

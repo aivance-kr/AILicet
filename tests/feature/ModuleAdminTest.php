@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\UserRole;
 use App\Models\ModuleModel;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 use Tests\Support\DatabaseTestCase;
 
 /**
@@ -14,7 +14,7 @@ use Tests\Support\DatabaseTestCase;
  */
 final class ModuleAdminTest extends DatabaseTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
 
     /**

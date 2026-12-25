@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\UserRole;
 use App\Models\CustomerModel;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 use Tests\Support\DatabaseTestCase;
 
 /**
@@ -14,7 +14,7 @@ use Tests\Support\DatabaseTestCase;
  */
 final class ClientPagesTest extends DatabaseTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
 
     private const int CLIENT_USER = 300;

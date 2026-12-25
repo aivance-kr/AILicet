@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\UserRole;
 use CodeIgniter\Test\CIUnitTestCase;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 
 /**
  * 공통 레이아웃·렌더링 feature 테스트 (DB 불필요).
@@ -15,7 +15,7 @@ use CodeIgniter\Test\FeatureTestTrait;
  */
 final class AdminLayoutTest extends CIUnitTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
     public function testLoginPageRenders(): void
     {
