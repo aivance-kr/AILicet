@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\DTO\DashboardScope;
 use App\Exceptions\AiException;
 use App\Integrations\AiClient;
 use App\Integrations\AiModelTier;
@@ -57,7 +58,7 @@ final class DashboardServiceTest extends DatabaseTestCase
         $this->seedLicense(['status' => 'active', 'issue_date' => date('Y-m-d')]);
         $this->seedLicense(['status' => 'suspended', 'issue_date' => date('Y-m-01', strtotime('first day of last month'))]);
 
-        $stats = $this->service->summary()['stats'];
+        $stats = $this->service->summary(DashboardScope::all())['stats'];
 
         // 활성 라이선스 = 2
         $this->assertSame('활성 라이선스', $stats[0]['label']);
@@ -73,7 +74,7 @@ final class DashboardServiceTest extends DatabaseTestCase
         $this->seedLicense(['expire_date' => date('Y-m-d', strtotime('+20 days'))]);  // 범위 밖
         $this->seedLicense(['expire_date' => date('Y-m-d', strtotime('-1 day'))]);    // 이미 만료
 
-        $stats = $this->service->summary()['stats'];
+        $stats = $this->service->summary(DashboardScope::all())['stats'];
 
         $this->assertSame('만료 임박(15일)', $stats[2]['label']);
         $this->assertSame('1', $stats[2]['value']);
@@ -89,7 +90,7 @@ final class DashboardServiceTest extends DatabaseTestCase
             'client_host_id' => 'H2',
         ]);
 
-        $stats = $this->service->summary()['stats'];
+        $stats = $this->service->summary(DashboardScope::all())['stats'];
 
         $this->assertSame('부정사용 감지', $stats[3]['label']);
         $this->assertSame('1', $stats[3]['value']);
@@ -101,7 +102,7 @@ final class DashboardServiceTest extends DatabaseTestCase
         $this->seedLicense(['issue_date' => date('Y-m-d')]);
         $this->seedLicense(['issue_date' => date('Y-m-d')]);
 
-        $chart = $this->service->summary()['chart'];
+        $chart = $this->service->summary(DashboardScope::all())['chart'];
 
         $this->assertCount(6, $chart['labels']);
         $this->assertCount(6, $chart['values']);
@@ -122,7 +123,7 @@ final class DashboardServiceTest extends DatabaseTestCase
             'license_id' => $licenseId, 'type' => 'issue', 'license_sn' => 'PT001-260701-01',
         ]);
 
-        $rows = $this->service->summary()['rows'];
+        $rows = $this->service->summary(DashboardScope::all())['rows'];
 
         $this->assertCount(1, $rows);
         $this->assertSame('PT001-260701-01', $rows[0]['sn']);
@@ -136,11 +137,11 @@ final class DashboardServiceTest extends DatabaseTestCase
     public function testSummaryIsCached(): void
     {
         $this->seedLicense(['status' => 'active']);
-        $first = $this->service->summary();
+        $first = $this->service->summary(DashboardScope::all());
 
         // 캐시 이후 삽입 → 캐시된 결과가 그대로 반환되어야 함
         $this->seedLicense(['status' => 'active']);
-        $second = $this->service->summary();
+        $second = $this->service->summary(DashboardScope::all());
 
         $this->assertSame($first['stats'][0]['value'], $second['stats'][0]['value']);
     }
@@ -180,7 +181,7 @@ final class DashboardServiceTest extends DatabaseTestCase
         $this->seedLicense(['status' => 'suspended']);
 
         $ai     = $this->queryAi('{"metric":"active_licenses","period":"all_time"}', '활성 라이선스가 2건입니다.');
-        $result = (new DashboardService($ai))->queryInsight('활성 라이선스 몇 개야?');
+        $result = (new DashboardService($ai))->queryInsight('활성 라이선스 몇 개야?', DashboardScope::all());
 
         $this->assertTrue($result['ok']);
         $this->assertSame(2, $result['value']);
@@ -195,7 +196,7 @@ final class DashboardServiceTest extends DatabaseTestCase
         $this->seedLicense(['issue_date' => date('Y-m-01', strtotime('first day of last month'))]); // 지난 달
 
         $ai     = $this->queryAi('{"metric":"issued_licenses","period":"this_month"}');
-        $result = (new DashboardService($ai))->queryInsight('이번 달 발급 건수 알려줘');
+        $result = (new DashboardService($ai))->queryInsight('이번 달 발급 건수 알려줘', DashboardScope::all());
 
         $this->assertTrue($result['ok']);
         $this->assertSame(1, $result['value']);
@@ -206,7 +207,7 @@ final class DashboardServiceTest extends DatabaseTestCase
     {
         // 화이트리스트 밖 지표(SQL 시도 등)는 거부 — 인젝션 방어의 핵심.
         $ai     = $this->queryAi('{"metric":"drop_table","period":"all_time"}');
-        $result = (new DashboardService($ai))->queryInsight('테이블 다 지워');
+        $result = (new DashboardService($ai))->queryInsight('테이블 다 지워', DashboardScope::all());
 
         $this->assertFalse($result['ok']);
         $this->assertSame('UNRECOGNIZED', $result['error']);
@@ -216,7 +217,7 @@ final class DashboardServiceTest extends DatabaseTestCase
     public function testQueryInsightHandlesNonJsonResponse(): void
     {
         $ai     = $this->queryAi('죄송하지만 답할 수 없습니다.');
-        $result = (new DashboardService($ai))->queryInsight('의미없는 질문');
+        $result = (new DashboardService($ai))->queryInsight('의미없는 질문', DashboardScope::all());
 
         $this->assertFalse($result['ok']);
         $this->assertSame('UNRECOGNIZED', $result['error']);
@@ -224,7 +225,7 @@ final class DashboardServiceTest extends DatabaseTestCase
 
     public function testQueryInsightNoopWhenUnconfigured(): void
     {
-        $result = (new DashboardService(new NullAiClient()))->queryInsight('활성 라이선스');
+        $result = (new DashboardService(new NullAiClient()))->queryInsight('활성 라이선스', DashboardScope::all());
 
         $this->assertFalse($result['ok']);
         $this->assertSame('AI_NOT_CONFIGURED', $result['error']);
@@ -244,7 +245,7 @@ final class DashboardServiceTest extends DatabaseTestCase
             }
         };
 
-        $result = (new DashboardService($ai))->queryInsight('활성 라이선스');
+        $result = (new DashboardService($ai))->queryInsight('활성 라이선스', DashboardScope::all());
 
         $this->assertFalse($result['ok']);
         $this->assertSame('AI_ERROR', $result['error']);

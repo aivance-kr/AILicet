@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseAdminController;
+use App\DTO\DashboardScope;
+use App\Enums\UserRole;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
  * 대시보드 — 라이선스 발급·사용 현황 요약.
  *
- * 집계는 DashboardService(집계 쿼리·캐시)에 위임하고, 컨트롤러는 렌더만 담당한다.
+ * 집계는 DashboardService(집계 쿼리·캐시)에 위임하고, 컨트롤러는 역할별 조회 범위 결정과 렌더만 담당한다.
  */
 final class DashboardController extends BaseAdminController
 {
@@ -19,7 +21,7 @@ final class DashboardController extends BaseAdminController
 
     public function index(): string
     {
-        $summary = service('dashboardService')->summary();
+        $summary = service('dashboardService')->summary($this->scope());
 
         return $this->render('admin/dashboard', [
             'title'      => '대시보드',
@@ -27,7 +29,50 @@ final class DashboardController extends BaseAdminController
             'stats'      => $summary['stats'],
             'chart'      => $summary['chart'],
             'rows'       => $summary['rows'],
+            'listUrl'    => match ($this->role()) {
+                UserRole::Operator => '/admin/licenses',
+                UserRole::Agency   => '/agency/licenses',
+                UserRole::Member   => '/client/licenses',
+            },
         ]);
+    }
+
+    /** 로그인 사용자의 역할(adminAuth 필터가 유효한 값임을 보장한다). */
+    private function role(): UserRole
+    {
+        return UserRole::from((int) (session()->get('authUser')['role'] ?? 0));
+    }
+
+    /** 역할별 조회 범위. */
+    private function scope(): DashboardScope
+    {
+        return match ($this->role()) {
+            UserRole::Operator => DashboardScope::all(),
+            UserRole::Agency   => $this->agencyScope(),
+            UserRole::Member   => $this->memberScope(),
+        };
+    }
+
+    /** 대행사 — 하위 고객과 그 라이선스. 회원 정보가 연결되지 않은 계정은 아무것도 보지 못한다. */
+    private function agencyScope(): DashboardScope
+    {
+        $agencies = service('agencyService');
+        $agencyId = $agencies->resolveAgencyId($this->authUserId());
+
+        return $agencyId === null
+            ? DashboardScope::only([], [])
+            : DashboardScope::only($agencies->licenseIds($agencyId), $agencies->customerIds($agencyId));
+    }
+
+    /** 일반회원 — 본인과 본인 라이선스. 회원 정보가 연결되지 않은 계정은 아무것도 보지 못한다. */
+    private function memberScope(): DashboardScope
+    {
+        $clients    = service('clientService');
+        $customerId = $clients->resolveCustomerId($this->authUserId());
+
+        return $customerId === null
+            ? DashboardScope::only([], [])
+            : DashboardScope::only($clients->licenseIds($customerId), [$customerId]);
     }
 
     /**
@@ -54,7 +99,7 @@ final class DashboardController extends BaseAdminController
             ? (string) $body['question']
             : (string) ($this->request->getPost('question') ?? '');
 
-        $result = service('dashboardService')->queryInsight($question);
+        $result = service('dashboardService')->queryInsight($question, $this->scope());
 
         $status = match ($result['error']) {
             null                 => 200,

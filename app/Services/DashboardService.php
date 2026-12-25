@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\DTO\DashboardScope;
 use App\Enums\DashboardMetric;
 use App\Enums\DashboardPeriod;
 use App\Enums\LicenseStatus;
@@ -40,13 +41,13 @@ use Throwable;
  */
 final class DashboardService
 {
-    /** 집계 결과 캐시 키. (CI4 캐시 키 예약문자 `:` 불가 → `.` 구분) */
-    private const string CACHE_KEY = 'dashboard.summary';
+    /** 집계 결과 캐시 키 접두어(조회 범위 키가 뒤에 붙음). (CI4 캐시 키 예약문자 `:` 불가 → `.` 구분) */
+    private const string CACHE_KEY = 'dashboard.summary.';
 
     /** 집계 캐시 TTL(초) — 5분. */
     private const int CACHE_TTL = 300;
 
-    /** 자연어 질의 결과 캐시 키 접두어(질의 해시가 뒤에 붙음). */
+    /** 자연어 질의 결과 캐시 키 접두어(조회 범위 키·질의 해시가 뒤에 붙음). */
     private const string QUERY_CACHE_KEY = 'dashboard.query.';
 
     /** 자연어 질의 캐시 TTL(초) — 동일 질문 반복 호출 방어(짧게). */
@@ -75,22 +76,23 @@ final class DashboardService
      *
      * @return DashboardSummary
      */
-    public function summary(): array
+    public function summary(DashboardScope $scope): array
     {
-        $cache  = cache();
-        $cached = $cache->get(self::CACHE_KEY);
+        $cache    = cache();
+        $cacheKey = self::CACHE_KEY . $scope->cacheKey();
+        $cached   = $cache->get($cacheKey);
         if (is_array($cached)) {
             /** @var DashboardSummary $cached */
             return $cached;
         }
 
         $summary = [
-            'stats' => $this->buildStats(),
-            'chart' => $this->buildChart(),
-            'rows'  => $this->buildRecentLicenses(),
+            'stats' => $this->buildStats($scope),
+            'chart' => $this->buildChart($scope),
+            'rows'  => $this->buildRecentLicenses($scope),
         ];
 
-        $cache->save(self::CACHE_KEY, $summary, self::CACHE_TTL);
+        $cache->save($cacheKey, $summary, self::CACHE_TTL);
 
         return $summary;
     }
@@ -105,7 +107,7 @@ final class DashboardService
      *
      * @return QueryResult
      */
-    public function queryInsight(string $question): array
+    public function queryInsight(string $question, DashboardScope $scope): array
     {
         $question = trim($question);
         $ai       = $this->ai ?? service('aiClient');
@@ -117,7 +119,7 @@ final class DashboardService
             return $this->queryError($question, 'EMPTY_QUESTION', '질문을 입력해 주세요.');
         }
 
-        $cacheKey = self::QUERY_CACHE_KEY . md5($question);
+        $cacheKey = self::QUERY_CACHE_KEY . $scope->cacheKey() . '.' . md5($question);
         $cached   = cache()->get($cacheKey);
         if (is_array($cached)) {
             /** @var QueryResult $cached */
@@ -142,7 +144,7 @@ final class DashboardService
 
         $metric = $intent['metric'];
         $period = $intent['period'];
-        $value  = $this->aggregateMetric($metric, $period);
+        $value  = $this->aggregateMetric($metric, $period, $scope);
 
         try {
             $insight = $this->summarizeInsight($ai, $metric, $period, $value);
@@ -217,17 +219,17 @@ final class DashboardService
      * 화이트리스트 지표·기간을 안전한 Query Builder 집계로 변환한다.
      * AI 가 만든 문자열은 여기 도달하지 않는다(enum 으로만 분기).
      */
-    private function aggregateMetric(DashboardMetric $metric, DashboardPeriod $period): int
+    private function aggregateMetric(DashboardMetric $metric, DashboardPeriod $period, DashboardScope $scope): int
     {
         [$start, $end] = $metric->isPeriodic() ? $period->range() : [null, null];
 
         return match ($metric) {
-            DashboardMetric::ActiveLicenses     => $this->activeLicenseCount(),
-            DashboardMetric::IssuedLicenses     => $this->issuedCount($start, $end),
-            DashboardMetric::ExpiringSoon       => $this->expiringSoonCount(),
-            DashboardMetric::AbuseDetected      => $this->abuseCount($start, $end),
-            DashboardMetric::SuspendedLicenses  => $this->statusCount(LicenseStatus::Suspended),
-            DashboardMetric::TerminatedLicenses => $this->statusCount(LicenseStatus::Terminated),
+            DashboardMetric::ActiveLicenses     => $this->activeLicenseCount($scope),
+            DashboardMetric::IssuedLicenses     => $this->issuedCount($start, $end, $scope),
+            DashboardMetric::ExpiringSoon       => $this->expiringSoonCount($scope),
+            DashboardMetric::AbuseDetected      => $this->abuseCount($start, $end, $scope),
+            DashboardMetric::SuspendedLicenses  => $this->statusCount(LicenseStatus::Suspended, $scope),
+            DashboardMetric::TerminatedLicenses => $this->statusCount(LicenseStatus::Terminated, $scope),
         };
     }
 
@@ -280,18 +282,18 @@ final class DashboardService
      *
      * @return list<StatCard>
      */
-    private function buildStats(): array
+    private function buildStats(DashboardScope $scope): array
     {
         $thisMonthStart = date('Y-m-01');
         $nextMonthStart = date('Y-m-01', strtotime('first day of next month'));
         $lastMonthStart = date('Y-m-01', strtotime('first day of last month'));
 
-        $active        = $this->activeLicenseCount();
-        $issuedThis    = $this->licensesIssuedBetween($thisMonthStart, $nextMonthStart);
-        $issuedLast    = $this->licensesIssuedBetween($lastMonthStart, $thisMonthStart);
-        $expiringSoon  = $this->expiringSoonCount();
-        $abuseThis     = $this->abuseDetectedBetween($thisMonthStart, $nextMonthStart);
-        $abuseLast     = $this->abuseDetectedBetween($lastMonthStart, $thisMonthStart);
+        $active        = $this->activeLicenseCount($scope);
+        $issuedThis    = $this->licensesIssuedBetween($thisMonthStart, $nextMonthStart, $scope);
+        $issuedLast    = $this->licensesIssuedBetween($lastMonthStart, $thisMonthStart, $scope);
+        $expiringSoon  = $this->expiringSoonCount($scope);
+        $abuseThis     = $this->abuseDetectedBetween($thisMonthStart, $nextMonthStart, $scope);
+        $abuseLast     = $this->abuseDetectedBetween($lastMonthStart, $thisMonthStart, $scope);
 
         return [
             [
@@ -326,7 +328,7 @@ final class DashboardService
      *
      * @return array{labels:list<string>, values:list<int>}
      */
-    private function buildChart(): array
+    private function buildChart(DashboardScope $scope): array
     {
         $labels  = [];
         $buckets = [];
@@ -339,7 +341,7 @@ final class DashboardService
         $start = date('Y-m-01', strtotime('first day of -' . (self::CHART_MONTHS - 1) . ' month'));
 
         /** @var list<array{ym:string, c:int}> $rows */
-        $rows = model(LicenseModel::class)
+        $rows = $this->scopedLicenses($scope)
             ->select("DATE_FORMAT(issue_date, '%Y-%m') AS ym, COUNT(*) AS c", false)
             ->where('issue_date >=', $start)
             ->where('issue_date IS NOT NULL')
@@ -362,10 +364,10 @@ final class DashboardService
      *
      * @return list<array{sn:string, product:string, type:string, customer:string, status:string, expire:string}>
      */
-    private function buildRecentLicenses(): array
+    private function buildRecentLicenses(DashboardScope $scope): array
     {
         /** @var list<array<string, mixed>> $licenses */
-        $licenses = model(LicenseModel::class)
+        $licenses = $this->scopedLicenses($scope)
             ->select('licenses.id, licenses.license_type, licenses.status, licenses.expire_date, products.name AS product_name')
             ->join('products', 'products.id = licenses.product_id', 'left')
             ->orderBy('licenses.id', 'DESC')
@@ -376,7 +378,7 @@ final class DashboardService
         }
 
         $ids       = array_map(static fn (array $l): int => (int) $l['id'], $licenses);
-        $customers = $this->customerNamesByLicense($ids);
+        $customers = $this->customerNamesByLicense($ids, $scope);
         $serials   = $this->serialsByLicense($ids);
 
         $rows = [];
@@ -398,21 +400,24 @@ final class DashboardService
     }
 
     /**
-     * 라이선스별 대표 고객명(가장 먼저 연결된 고객).
+     * 라이선스별 대표 고객명(조회 범위 안에서 가장 먼저 연결된 고객).
      *
      * @param list<int> $licenseIds
      *
      * @return array<int, string>
      */
-    private function customerNamesByLicense(array $licenseIds): array
+    private function customerNamesByLicense(array $licenseIds, DashboardScope $scope): array
     {
-        /** @var list<array{license_id:int, company_name:?string, name:?string}> $rows */
-        $rows = model(CustomerModel::class)
+        $query = model(CustomerModel::class)
             ->select('customer_license.license_id AS license_id, customers.company_name, customers.name')
             ->join('customer_license', 'customer_license.customer_id = customers.id')
             ->whereIn('customer_license.license_id', $licenseIds)
-            ->orderBy('customer_license.id', 'ASC')
-            ->findAll();
+            ->orderBy('customer_license.id', 'ASC');
+        if ($scope->customerIds !== null) {
+            $query->whereIn('customers.id', $scope->customerIds ?: [0]);
+        }
+        /** @var list<array{license_id:int, company_name:?string, name:?string}> $rows */
+        $rows = $query->findAll();
 
         $map = [];
         foreach ($rows as $row) {
@@ -456,19 +461,41 @@ final class DashboardService
         return $map;
     }
 
-    /** 현재 활성 라이선스 수. */
-    private function activeLicenseCount(): int
+    /** 조회 범위로 제한한 라이선스 모델. 이 서비스의 라이선스 조회는 모두 여기서 시작한다. */
+    private function scopedLicenses(DashboardScope $scope): LicenseModel
     {
-        return model(LicenseModel::class)
+        $model = model(LicenseModel::class);
+        if ($scope->licenseIds !== null) {
+            $model->whereIn('licenses.id', $scope->licenseIds ?: [0]); // 빈 목록은 0건
+        }
+
+        return $model;
+    }
+
+    /** 조회 범위로 제한한 감사 로그 모델. 라이선스와 연결되지 않은 기록은 전체 조회에서만 보인다. */
+    private function scopedAuditLogs(DashboardScope $scope): AuditLogModel
+    {
+        $model = model(AuditLogModel::class);
+        if ($scope->licenseIds !== null) {
+            $model->whereIn('audit_logs.license_id', $scope->licenseIds ?: [0]);
+        }
+
+        return $model;
+    }
+
+    /** 현재 활성 라이선스 수. */
+    private function activeLicenseCount(DashboardScope $scope): int
+    {
+        return $this->scopedLicenses($scope)
             ->where('status', LicenseStatus::Active->value)
             ->where('deleted_at', null)
             ->countAllResults();
     }
 
     /** [start, end) 기간에 발급(issue_date)된 라이선스 수. */
-    private function licensesIssuedBetween(string $start, string $end): int
+    private function licensesIssuedBetween(string $start, string $end, DashboardScope $scope): int
     {
-        return model(LicenseModel::class)
+        return $this->scopedLicenses($scope)
             ->where('issue_date >=', $start)
             ->where('issue_date <', $end)
             ->where('deleted_at', null)
@@ -479,9 +506,9 @@ final class DashboardService
      * 발급(issue_date)된 라이선스 수. 경계가 null 이면 해당 방향 제한 없음(전체 기간).
      * 자연어 질의(issued_licenses)용 — 화이트리스트 기간만 넘어온다.
      */
-    private function issuedCount(?string $start, ?string $end): int
+    private function issuedCount(?string $start, ?string $end, DashboardScope $scope): int
     {
-        $query = model(LicenseModel::class)
+        $query = $this->scopedLicenses($scope)
             ->where('deleted_at', null)
             ->where('issue_date IS NOT NULL');
         if ($start !== null) {
@@ -498,9 +525,9 @@ final class DashboardService
      * 감지된 부정사용(audit_logs) 수. 경계가 null 이면 해당 방향 제한 없음(전체 기간).
      * 자연어 질의(abuse_detected)용.
      */
-    private function abuseCount(?string $start, ?string $end): int
+    private function abuseCount(?string $start, ?string $end, DashboardScope $scope): int
     {
-        $query = model(AuditLogModel::class);
+        $query = $this->scopedAuditLogs($scope);
         if ($start !== null) {
             $query->where('created_at >=', $start);
         }
@@ -512,18 +539,18 @@ final class DashboardService
     }
 
     /** 특정 상태의 (미삭제) 라이선스 수 — 자연어 질의(suspended/terminated)용. */
-    private function statusCount(LicenseStatus $status): int
+    private function statusCount(LicenseStatus $status, DashboardScope $scope): int
     {
-        return model(LicenseModel::class)
+        return $this->scopedLicenses($scope)
             ->where('status', $status->value)
             ->where('deleted_at', null)
             ->countAllResults();
     }
 
     /** 만료 임박(활성 + expire_date 가 오늘~+N일) 라이선스 수. */
-    private function expiringSoonCount(): int
+    private function expiringSoonCount(DashboardScope $scope): int
     {
-        return model(LicenseModel::class)
+        return $this->scopedLicenses($scope)
             ->where('status', LicenseStatus::Active->value)
             ->where('expire_date >=', date('Y-m-d'))
             ->where('expire_date <=', date('Y-m-d', strtotime('+' . self::EXPIRING_DAYS . ' days')))
@@ -532,9 +559,9 @@ final class DashboardService
     }
 
     /** [start, end) 기간에 감지된 부정사용(audit_logs) 수. */
-    private function abuseDetectedBetween(string $start, string $end): int
+    private function abuseDetectedBetween(string $start, string $end, DashboardScope $scope): int
     {
-        return model(AuditLogModel::class)
+        return $this->scopedAuditLogs($scope)
             ->where('created_at >=', $start)
             ->where('created_at <', $end)
             ->countAllResults();
