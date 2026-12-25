@@ -3,6 +3,8 @@
 namespace Config;
 
 use App\Filters\AdminAuthFilter;
+use App\Filters\DemoGuardFilter;
+use App\Filters\DemoSessionFilter;
 use App\Filters\JwtAuthFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
@@ -38,6 +40,8 @@ class Filters extends BaseFilters
         'performance'   => PerformanceMetrics::class,
         'jwt'           => JwtAuthFilter::class,
         'adminAuth'     => AdminAuthFilter::class,
+        'demo_guard'    => DemoGuardFilter::class,
+        'demo_session'  => DemoSessionFilter::class,
     ];
 
     /**
@@ -76,6 +80,7 @@ class Filters extends BaseFilters
      */
     public array $globals = [
         'before' => [
+            'demo_session',
             // 'honeypot',
             // 'csrf',
             // 'invalidchars',
@@ -110,5 +115,8 @@ class Filters extends BaseFilters
      *
      * @var array<string, array<string, list<string>>>
      */
-    public array $filters = [];
+    public array $filters = [
+        // 데모 모드에서만 막는다. 가입·계정은 AITessera 가 맡는데 데모에는 연결하지 않는다
+        'demo_guard' => ['before' => ['signup', 'signup/*', 'verify', 'verify/*', 'admin/accounts', 'admin/accounts/*']],
+    ];
 }
