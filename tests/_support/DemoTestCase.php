@@ -10,7 +10,6 @@ use App\Libraries\DemoAccounts;
 use App\Licensing\Storage\LocalLicenseStorage;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
-use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\StreamFilterTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Database;
@@ -26,7 +25,7 @@ use Config\Services;
 abstract class DemoTestCase extends CIUnitTestCase
 {
     use DatabaseTestTrait;
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
     use StreamFilterTrait;
 
     private static bool $seeded = false;

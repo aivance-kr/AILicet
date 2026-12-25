@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use CodeIgniter\Test\CIUnitTestCase;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 
 /**
  * @internal
  */
 final class HomePageTest extends CIUnitTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
     public function testRootShowsLandingWithLoginButton(): void
     {

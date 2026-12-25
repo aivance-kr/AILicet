@@ -45,6 +45,7 @@ final class DashboardController extends BaseAdminController
                 'ok'      => false,
                 'error'   => 'RATE_LIMITED',
                 'insight' => '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+                'csrf'    => csrf_hash(),
             ]);
         }
 
@@ -62,6 +63,6 @@ final class DashboardController extends BaseAdminController
             default              => 200, // EMPTY_QUESTION·UNRECOGNIZED 는 정상 응답으로 안내
         };
 
-        return $this->response->setStatusCode($status)->setJSON($result);
+        return $this->response->setStatusCode($status)->setJSON($result + ['csrf' => csrf_hash()]);
     }
 }

@@ -6,7 +6,7 @@ use App\Enums\UserRole;
 use App\Integrations\AitesseraClient;
 use CodeIgniter\Config\Services;
 use CodeIgniter\Test\CIUnitTestCase;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 
 /**
  * 운영자 회원 계정 관리(AITessera 연동) feature 테스트.
@@ -15,7 +15,7 @@ use CodeIgniter\Test\FeatureTestTrait;
  */
 final class AccountAdminTest extends CIUnitTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
     private object $client;
 

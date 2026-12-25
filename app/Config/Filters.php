@@ -82,7 +82,7 @@ class Filters extends BaseFilters
         'before' => [
             'demo_session',
             // 'honeypot',
-            // 'csrf',
+            'csrf',
             // 'invalidchars',
         ],
         'after' => [
