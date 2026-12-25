@@ -14,7 +14,7 @@ use App\Models\ProductModel;
 use App\Models\ProductModuleModel;
 use App\Services\NodeLockLicenseService;
 use CodeIgniter\Config\Services;
-use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\CsrfFeatureTestTrait;
 use Tests\Support\DatabaseTestCase;
 
 /**
@@ -24,7 +24,7 @@ use Tests\Support\DatabaseTestCase;
  */
 final class LicenseAdminTest extends DatabaseTestCase
 {
-    use FeatureTestTrait;
+    use CsrfFeatureTestTrait;
 
 
     private string $tmpDir;
